@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+<title>CANDLE AI</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ background:#08090d;
+ color:white;
+ font-family:Arial,sans-serif;
+ text-align:center;
+ min-height:100vh;
+ padding:25px 18px;
+}
+
+h1{
+ color:#ffca65;
+ font-size:38px;
+ letter-spacing:7px;
+ margin-bottom:8px;
+}
+
+.subtitle{
+ color:#a7a7b0;
+ font-size:13px;
+}
+
+.orb{
+ width:170px;
+ height:170px;
+ border-radius:50%;
+ margin:45px auto;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ font-size:72px;
+ background:radial-gradient(#483218,#100e09);
+ border:2px solid #ffc24b;
+ box-shadow:0 0 35px #ffad3044;
+ animation:pulse 3s infinite;
+}
+
+@keyframes pulse{
+ 50%{
+  transform:scale(1.06);
+  box-shadow:0 0 55px #ffad3088;
+ }
+}
+
+#status{
+ color:#75e9bb;
+ font-size:14px;
+}
+
+.card{
+ background:#15171e;
+ border:1px solid #30323c;
+ border-radius:20px;
+ padding:18px;
+ margin:22px auto;
+ max-width:500px;
+ line-height:1.7;
+ text-align:left;
+}
+
+#question{
+ color:#a7a7b0;
+ font-size:14px;
+}
+
+#answer{
+ color:#ffda8c;
+ font-size:18px;
+}
+
+button{
+ border:none;
+ border-radius:16px;
+ padding:16px;
+ font-size:16px;
+ margin:6px;
+ cursor:pointer;
+}
+
+.gold{
+ background:#ffca65;
+ color:#171104;
+ font-weight:bold;
+}
+
+.dark{
+ background:#242630;
+ color:white;
+}
+
+input,select{
+ width:100%;
+ max-width:480px;
+ background:#171920;
+ color:white;
+ border:1px solid #383b45;
+ border-radius:14px;
+ padding:15px;
+ font-size:16px;
+ margin:10px auto;
+ display:block;
+}
+
+footer{
+ margin:35px 0 15px;
+ color:#888;
+ font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>CANDLE</h1>
+<div class="subtitle">
+PERSONAL TRADING ASSISTANT
+</div>
+
+<div class="orb">🕯️</div>
+
+<div id="status">● Ready, Boss</div>
+
+<div class="card">
+<div id="question">Boss: अभी कोई सवाल नहीं</div>
+<hr style="border-color:#30323c">
+<div id="answer">
+नमस्ते बॉस! मैं कैंडल हूँ।
+</div>
+</div>
+
+<button class="gold" onclick="welcome()">
+🔊 Start Candle
+</button>
+
+<button class="gold" onclick="listen()">
+🎙️ Talk
+</button>
+
+<button class="dark" onclick="stopAll()">
+⏹ Stop
+</button>
+
+<input id="message"
+placeholder="Boss, अपना सवाल लिखें">
+
+<button class="dark" onclick="send()">
+➤ Send
+</button>
+
+<select id="voice">
+<option value="">Default Hindi Voice</option>
+</select>
+
+<button class="dark" onclick="toggleSound()"
+id="sound">🔊 Voice ON</button>
+
+<footer>
+CANDLE AI • V1.0<br>
+VOICE PROTOTYPE • NO LIVE MARKET DATA
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+
+let voices = [];
+let sound = true;
+let recognition = null;
+
+function loadVoices(){
+ if(!synth) return;
+
+ voices = synth.getVoices();
+
+ const previous = $("voice").value;
+ $("voice").innerHTML =
+ '<option value="">Default Hindi Voice</option>';
+
+ voices.forEach((v,i)=>{
+  if(/^hi/i.test(v.lang)){
+   const option=document.createElement("option");
+   option.value=String(i);
+   option.textContent=v.name+" ("+v.lang+")";
+   $("voice").appendChild(option);
+  }
+ });
+
+ $("voice").value=previous;
+}
+
+loadVoices();
+
+if(synth){
+ synth.onvoiceschanged=loadVoices;
+}
+
+function speak(text){
+ $("answer").textContent=text;
+
+ if(!sound) return;
+
+ if(!synth){
+  $("status").textContent="Voice not supported";
+  return;
+ }
+
+ synth.cancel();
+
+ const msg=new SpeechSynthesisUtterance(text);
+
+ msg.lang="hi-IN";
+ msg.rate=0.95;
+ msg.pitch=1;
+
+ const selected=$("voice").value;
+
+ if(selected!=="" && voices[Number(selected)]){
+  msg.voice=voices[Number(selected)];
+ }
+
+ msg.onstart=()=>{
+  $("status").textContent="🔊 Candle is speaking";
+ };
+
+ msg.onend=()=>{
+  $("status").textContent="● Ready, Boss";
+ };
+
+ msg.onerror=e=>{
+  if(e.error!=="canceled" && e.error!=="interrupted")
+   $("status").textContent="Voice error: "+e.error;
+ };
+
+ synth.speak(msg);
+}
+
+function welcome(){
+ speak("नमस्ते बॉस! मैं कैंडल हूँ। आपकी पर्सनल ट्रेडिंग असिस्टेंट। बताइए बॉस, आज मैं आपकी क्या मदद कर सकती हूँ?");
+}
+
+function reply(text){
+ $("question").textContent="Boss: "+text;
+
+ const q=text.toLowerCase().trim();
+
+ if(!q) return;
+
+ if(/समय|टाइम|time|बजे/.test(q)){
+  speak("बॉस, अभी समय है "+
+  new Date().toLocaleTimeString("hi-IN",{
+    hour:"numeric",minute:"2-digit"
+  }));
+ }
+
+ else if(/तारीख|दिनांक|डेट|date|आज कौन/.test(q)){
+  speak("बॉस, आज "+
+  new Date().toLocaleDateString("hi-IN",{
+    weekday:"long",day:"numeric",
+    month:"long",year:"numeric"
+  })+" है।");
+ }
+
+ else if(/नाम|name|कौन हो/.test(q)){
+  speak("बॉस, मेरा नाम कैंडल है। मैं आपकी पर्सनल ट्रेडिंग असिस्टेंट हूँ।");
+ }
+
+ else if(/कैसी हो|कैसे हो|how are you/.test(q)){
+  speak("मैं अच्छी हूँ बॉस। आप कैसे हैं?");
+ }
+
+ else if(/morning|सुबह|सुप्रभात/.test(q)){
+  speak("गुड मॉर्निंग बॉस। आपका दिन अच्छा रहे। ट्रेडिंग में अपने रिस्क का ध्यान रखिए।");
+ }
+
+ else if(/night|शुभ रात्रि/.test(q)){
+  speak("गुड नाइट बॉस। आराम कीजिए।");
+ }
+
+ else if(/gold|गोल्ड|सोना|xau/.test(q)){
+  speak("बॉस, गोल्ड के लिए डॉलर इंडेक्स, बॉन्ड यील्ड और आर्थिक खबरें महत्वपूर्ण होती हैं। अभी मेरा लाइव डेटा कनेक्ट नहीं है।");
+ }
+
+ else if(/bitcoin|बिटकॉइन|crypto|क्रिप्टो/.test(q)){
+  speak("बॉस, अभी मेरा लाइव क्रिप्टो डेटा कनेक्ट नहीं है।");
+ }
+
+ else if(/news|न्यूज़|न्यूज|खबर|मार्केट|market/.test(q)){
+  speak("बॉस, अभी मैं वॉइस टेस्टिंग मोड में हूँ। लाइव मार्केट और न्यूज सिस्टम अभी जुड़ना बाकी है।");
+ }
+
+ else if(/hello|हेलो|हैलो|नमस्ते|कैंडल|candle|कैंडल/.test(q)){
+  speak("जी बॉस, मैं सुन रही हूँ। बताइए।");
+ }
+
+ else{
+  speak("बॉस, अभी मैं शुरुआती वॉइस प्रोटोटाइप हूँ। आप मुझसे मेरा नाम, समय या तारीख पूछ सकते हैं।");
+ }
+}
+
+function listen(){
+ const SR=window.SpeechRecognition ||
+ window.webkitSpeechRecognition;
+
+ if(!SR){
+  $("status").textContent=
+  "Chrome में खोलें या सवाल लिखें";
+  return;
+ }
+
+ if(recognition) return;
+
+ if(synth) synth.cancel();
+
+ recognition=new SR();
+ recognition.lang="hi-IN";
+ recognition.continuous=false;
+ recognition.interimResults=false;
+
+ recognition.onstart=()=>{
+  $("status").textContent="🎙️ Listening, Boss...";
+ };
+
+ recognition.onresult=e=>{
+  const text=e.results[0][0].transcript;
+  reply(text);
+ };
+
+ recognition.onerror=e=>{
+  $("status").textContent="Mic error: "+e.error;
+ };
+
+ recognition.onend=()=>{
+  recognition=null;
+  if($("status").textContent.includes("Listening"))
+   $("status").textContent="● Ready, Boss";
+ };
+
+ try{
+  recognition.start();
+ }catch(e){
+  recognition=null;
+  $("status").textContent="Mic unavailable";
+ }
+}
+
+function send(){
+ const text=$("message").value.trim();
+ if(text) reply(text);
+ $("message").value="";
+}
+
+$("message").addEventListener("keydown",e=>{
+ if(e.key==="Enter") send();
+});
+
+function toggleSound(){
+ sound=!sound;
+ if(!sound && synth) synth.cancel();
+
+ $("sound").textContent=
+ sound?"🔊 Voice ON":"🔇 Voice OFF";
+ $("status").textContent="● Ready, Boss";
+}
+
+function stopAll(){
+ if(synth) synth.cancel();
+ if(recognition) recognition.abort();
+ $("status").textContent="● Ready, Boss";
+}
+</script>
+
+</body>
+</html>
