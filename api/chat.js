@@ -87,7 +87,7 @@ export default async function handler(req, res) {
     }
 
     const model =
-      process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
     const contents = [
       ...cleanHistory(body.history),
