@@ -1,572 +1,729 @@
 <!DOCTYPE html>
 <html lang="hi">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport"
-content="width=device-width, initial-scale=1.0">
-<title>CANDLE AI 2.0</title>
-
-<style>
-*{box-sizing:border-box}
-
-body{
- margin:0;
- background:#08090d;
- color:white;
- font-family:Arial,sans-serif;
- text-align:center;
- min-height:100vh;
- padding:25px 18px;
-}
-
-h1{
- color:#ffca65;
- font-size:38px;
- letter-spacing:7px;
- margin-bottom:8px;
-}
-
-.subtitle{
- color:#a7a7b0;
- font-size:13px;
-}
-
-.orb{
- width:170px;
- height:170px;
- border-radius:50%;
- margin:45px auto;
- display:flex;
- align-items:center;
- justify-content:center;
- font-size:72px;
- background:radial-gradient(#483218,#100e09);
- border:2px solid #ffc24b;
- box-shadow:0 0 35px #ffad3044;
- animation:pulse 3s infinite;
-}
-
-@keyframes pulse{
- 50%{
-  transform:scale(1.06);
-  box-shadow:0 0 55px #ffad3088;
- }
-}
-
-#status{
- color:#75e9bb;
- font-size:14px;
- min-height:20px;
-}
-
-.card{
- background:#15171e;
- border:1px solid #30323c;
- border-radius:20px;
- padding:18px;
- margin:22px auto;
- max-width:500px;
- line-height:1.7;
- text-align:left;
-}
-
-#question{
- color:#a7a7b0;
- font-size:14px;
- overflow-wrap:anywhere;
-}
-
-#answer{
- color:#ffda8c;
- font-size:18px;
- white-space:pre-wrap;
- overflow-wrap:anywhere;
-}
-
-button{
- border:none;
- border-radius:16px;
- padding:16px;
- font-size:16px;
- margin:6px;
- cursor:pointer;
-}
-
-button:disabled,
-input:disabled{
- opacity:.5;
- cursor:wait;
-}
-
-.gold{
- background:#ffca65;
- color:#171104;
- font-weight:bold;
-}
-
-.dark{
- background:#242630;
- color:white;
-}
-
-input,select{
- width:100%;
- max-width:480px;
- background:#171920;
- color:white;
- border:1px solid #383b45;
- border-radius:14px;
- padding:15px;
- font-size:16px;
- margin:10px auto;
- display:block;
-}
-
-footer{
- margin:35px 0 15px;
- color:#888;
- font-size:12px;
- line-height:1.8;
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a0d">
+  <title>CANDLE AI • V2.1</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #252012, #080a0d 42%);
+      color: #f5f5f5;
+      font-family: Arial, sans-serif;
+    }
+    .app {
+      width: min(94%, 720px);
+      margin: auto;
+      padding: 24px 0 36px;
+    }
+    header { text-align: center; }
+    h1 {
+      margin: 0;
+      color: #ffd572;
+      font-size: clamp(36px, 10vw, 58px);
+      letter-spacing: 4px;
+    }
+    .subtitle {
+      color: #aeb5bf;
+      font-size: 13px;
+      letter-spacing: 2px;
+    }
+    #status {
+      margin: 18px 0;
+      color: #72e5b1;
+      text-align: center;
+      font-size: 20px;
+    }
+    .panel, #chat {
+      background: #14171c;
+      border: 1px solid #343941;
+      border-radius: 20px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .memory-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: #ffd572;
+      font-weight: bold;
+      margin-bottom: 14px;
+    }
+    #memoryStatus {
+      color: #8fc8ae;
+      font-size: 12px;
+      font-weight: normal;
+    }
+    label {
+      display: block;
+      margin: 12px 0 6px;
+      color: #d5d8dc;
+    }
+    input, textarea, select {
+      width: 100%;
+      border: 1px solid #3a414b;
+      border-radius: 12px;
+      background: #0c0f13;
+      color: white;
+      padding: 13px;
+      font: inherit;
+    }
+    textarea { resize: vertical; }
+    .hint {
+      color: #929aa5;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    button {
+      border: 0;
+      border-radius: 13px;
+      padding: 14px 16px;
+      font: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      background: #ffd572;
+      color: #17130a;
+    }
+    button.secondary {
+      background: #272c34;
+      color: white;
+      border: 1px solid #414955;
+    }
+    button:disabled { opacity: .45; cursor: wait; }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    #chat {
+      min-height: 230px;
+      max-height: 52vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .message {
+      padding: 13px;
+      border-radius: 13px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .user {
+      background: #252b34;
+      color: #d7dde5;
+    }
+    .ai {
+      background: #211e15;
+      color: #ffe3a0;
+      border-left: 3px solid #ffd572;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    #stop { grid-column: 1 / -1; }
+    #send {
+      width: 100%;
+      margin-top: 10px;
+    }
+    .voice-tools {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    footer {
+      margin-top: 20px;
+      color: #89919c;
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    @media (max-width: 430px) {
+      .voice-tools { grid-template-columns: 1fr; }
+      .memory-title { flex-direction: column; }
+    }
+  </style>
 </head>
-
 <body>
-
-<h1>CANDLE</h1>
-
-<div class="subtitle">
-PERSONAL AI TRADING ASSISTANT
-</div>
-
-<div class="orb">🕯️</div>
-
-<div id="status" role="status">
-● Ready, Boss
-</div>
-
-<div class="card">
-<div id="question">
-Boss: अभी कोई सवाल नहीं
-</div>
-
-<hr style="border-color:#30323c">
-
-<div id="answer" aria-live="polite">
-नमस्ते बॉस! मैं कैंडल हूँ।
-</div>
-</div>
-
-<button class="gold" onclick="welcome()">
-🔊 Start Candle
-</button>
-
-<button class="gold" id="talkBtn" onclick="listen()">
-🎙️ Talk
-</button>
-
-<button class="dark" onclick="stopAll()">
-⏹ Stop
-</button>
-
-<input
-id="message"
-placeholder="Boss, अपना सवाल लिखें"
-autocomplete="off"
-maxlength="6000">
-
-<button class="dark" id="sendBtn" onclick="send()">
-➤ Send
-</button>
-
-<select id="voice" aria-label="Hindi voice">
-<option value="">Default Hindi Voice</option>
-</select>
-
-<button
-class="dark"
-onclick="toggleSound()"
-id="sound">
-🔊 Voice ON
-</button>
-
-<footer>
-CANDLE AI • V2.0<br>
-GEMINI AI • SESSION MEMORY<br>
-NO LIVE MARKET DATA
-</footer>
-
-<script>
-const $ = id => document.getElementById(id);
-const synth = window.speechSynthesis;
-
-let voices = [];
-let sound = true;
-let recognition = null;
-let busy = false;
-let activeRequest = null;
-
-/* यह Memory केवल इसी खुले हुए Page तक रहेगी */
-let chatHistory = [];
-
-function loadVoices(){
- if(!synth) return;
-
- voices = synth.getVoices();
-
- const previous = $("voice").value;
-
- $("voice").innerHTML =
- '<option value="">Default Hindi Voice</option>';
-
- voices.forEach((voice,index)=>{
-  if(/^hi/i.test(voice.lang)){
-   const option = document.createElement("option");
-
-   option.value = String(index);
-   option.textContent =
-    voice.name + " (" + voice.lang + ")";
-
-   $("voice").appendChild(option);
-  }
- });
-
- $("voice").value = previous;
-}
-
-loadVoices();
-
-if(synth){
- synth.onvoiceschanged = loadVoices;
-}
-
-function cleanForSpeech(text){
- return String(text || "")
-  .replace(/\[([^\]]+)\]\([^)]+\)/g,"$1")
-  .replace(/https?:\/\/\S+/g,"")
-  .replace(/#{1,6}\s*/g,"")
-  .replace(/[*_`~>]/g,"")
-  .replace(/^\s*[-•]\s+/gm,"")
-  .trim();
-}
-
-function speak(text){
- const answer = String(text || "").trim();
-
- $("answer").textContent = answer;
-
- if(!sound){
-  $("status").textContent = "● Ready, Boss";
-  return;
- }
-
- if(!synth){
-  $("status").textContent = "Voice not supported";
-  return;
- }
-
- synth.cancel();
-
- const speechText = cleanForSpeech(answer);
-
- const msg = new SpeechSynthesisUtterance(
-  speechText || "बॉस, जवाब स्क्रीन पर है।"
- );
-
- msg.lang = "hi-IN";
- msg.rate = 0.95;
- msg.pitch = 1;
- msg.volume = 1;
-
- const selected = $("voice").value;
-
- if(selected !== "" && voices[Number(selected)]){
-  msg.voice = voices[Number(selected)];
- }
-
- msg.onstart = ()=>{
-  $("status").textContent =
-  "🔊 Candle is speaking";
- };
-
- msg.onend = ()=>{
-  if(!busy){
-   $("status").textContent = "● Ready, Boss";
-  }
- };
-
- msg.onerror = event=>{
-  if(
-   event.error !== "canceled" &&
-   event.error !== "interrupted"
-  ){
-   $("status").textContent =
-   "Voice error: " + event.error;
-  }
- };
-
- synth.speak(msg);
-}
-
-function welcome(){
- if(busy) return;
-
- if(recognition){
-  try{
-   recognition.abort();
-  }catch(e){}
- }
-
- speak(
- "नमस्ते बॉस! मैं कैंडल हूँ। अब मैं Gemini AI से जुड़ी हूँ। " +
- "आप मुझसे सामान्य बातचीत और इंटरनेशनल मार्केट के बारे में पूछ सकते हैं। " +
- "अभी लाइव प्राइस और न्यूज़ कनेक्ट नहीं हैं।"
- );
-}
-
-function setBusy(value){
- busy = value;
- $("sendBtn").disabled = value;
- $("talkBtn").disabled = value;
- $("message").disabled = value;
-}
-
-async function reply(text){
- text = String(text || "").trim();
-
- if(!text || busy) return;
-
- $("question").textContent = "Boss: " + text;
-
- const q = text.toLowerCase();
-
- /* समय और तारीख Phone से, ताकि सही Local Time मिले */
- if(/कितने बजे|अभी समय|अभी टाइम|^time$|^what time/.test(q)){
-  speak(
-   "बॉस, अभी समय है " +
-   new Date().toLocaleTimeString("hi-IN",{
-    hour:"numeric",
-    minute:"2-digit"
-   })
-  );
-  return;
- }
-
- if(/तारीख|दिनांक|आज कौन सा दिन|^date$/.test(q)){
-  speak(
-   "बॉस, आज " +
-   new Date().toLocaleDateString("hi-IN",{
-    weekday:"long",
-    day:"numeric",
-    month:"long",
-    year:"numeric"
-   }) + " है।"
-  );
-  return;
- }
-
- setBusy(true);
-
- if(synth) synth.cancel();
-
- $("answer").textContent =
- "बॉस, मैं आपका सवाल समझ रही हूँ…";
-
- $("status").textContent =
- "🧠 Candle सोच रही है…";
-
- const request = {
-  controller:new AbortController(),
-  cancelled:false
- };
-
- activeRequest = request;
-
- const timeout = setTimeout(()=>{
-  request.controller.abort();
- },35000);
-
- try{
-  const response = await fetch("/api/chat",{
-   method:"POST",
-   headers:{
-    "Content-Type":"application/json"
-   },
-   body:JSON.stringify({
-    message:text,
-    history:chatHistory.slice(-10)
-   }),
-   signal:request.controller.signal,
-   cache:"no-store"
-  });
-
-  const data = await response.json().catch(()=>({}));
-
-  if(!response.ok){
-   throw new Error(
-    data.error ||
-    "Boss, AI server से जवाब नहीं मिला। दोबारा कोशिश कीजिए।"
-   );
-  }
-
-  const answer = String(data.reply || "").trim();
-
-  if(!answer){
-   throw new Error(
-    "Boss, AI से साफ जवाब नहीं मिला। दोबारा पूछिए।"
-   );
-  }
-
-  chatHistory.push(
-   {role:"user",text:text},
-   {role:"model",text:answer}
-  );
-
-  /* आखिरी 5 बातचीत याद रखें */
-  chatHistory = chatHistory.slice(-10);
-
-  speak(answer);
-
- }catch(error){
-  if(request.cancelled) return;
-
-  let message =
-   "Boss, AI से संपर्क नहीं हो पाया। दोबारा कोशिश कीजिए।";
-
-  if(error.name === "AbortError"){
-   message =
-   "Boss, जवाब आने में ज्यादा समय लग रहा है। दोबारा कोशिश कीजिए।";
-  }else if(error.message){
-   message = error.message;
-  }
-
-  if(/failed to fetch|networkerror|load failed/i.test(message)){
-   message =
-   "Boss, Internet या AI server की समस्या है। Connection जाँचकर दोबारा कोशिश कीजिए।";
-  }
-
-  speak(message);
-
- }finally{
-  clearTimeout(timeout);
-
-  if(activeRequest === request){
-   activeRequest = null;
-  }
-
-  setBusy(false);
-
-  if(
-   !request.cancelled &&
-   $("status").textContent.includes("सोच")
-  ){
-   $("status").textContent = "● Ready, Boss";
-  }
- }
-}
-
-function listen(){
- if(busy || recognition) return;
-
- const SR =
- window.SpeechRecognition ||
- window.webkitSpeechRecognition;
-
- if(!SR){
-  $("status").textContent =
-  "Chrome में खोलें या सवाल लिखें";
-  return;
- }
-
- if(synth) synth.cancel();
-
- recognition = new SR();
-
- recognition.lang = "hi-IN";
- recognition.continuous = false;
- recognition.interimResults = false;
-
- recognition.onstart = ()=>{
-  $("status").textContent =
-  "🎙️ Listening, Boss…";
- };
-
- recognition.onresult = event=>{
-  const text =
-  event.results[0][0].transcript;
-
-  reply(text);
- };
-
- recognition.onerror = event=>{
-  if(event.error !== "aborted"){
-   $("status").textContent =
-   "Mic error: " + event.error;
-  }
- };
-
- recognition.onend = ()=>{
-  recognition = null;
-
-  if($("status").textContent.includes("Listening")){
-   $("status").textContent = "● Ready, Boss";
-  }
- };
-
- try{
-  recognition.start();
- }catch(e){
-  recognition = null;
-  $("status").textContent = "Mic unavailable";
- }
-}
-
-function send(){
- const text = $("message").value.trim();
-
- if(!text || busy) return;
-
- $("message").value = "";
- reply(text);
-}
-
-$("message").addEventListener("keydown",event=>{
- if(event.key === "Enter"){
-  event.preventDefault();
-  send();
- }
-});
-
-function toggleSound(){
- sound = !sound;
-
- if(!sound && synth){
-  synth.cancel();
- }
-
- $("sound").textContent =
- sound ? "🔊 Voice ON" : "🔇 Voice OFF";
-
- $("status").textContent = "● Ready, Boss";
-}
-
-function stopAll(){
- if(activeRequest){
-  activeRequest.cancelled = true;
-  activeRequest.controller.abort();
- }
-
- if(synth) synth.cancel();
-
- if(recognition){
-  try{
-   recognition.abort();
-  }catch(e){}
- }
-
- $("status").textContent = "● Ready, Boss";
-}
-</script>
-
-</body>
-</html>
+  <main class="app">
+    <header>
+      <h1>CANDLE</h1>
+      <div class="subtitle">AI 2.1 • LOCAL MEMORY</div>
+      <div id="status">● Ready, Boss</div>
+    </header>
+
+    <section class="panel">
+      <div class="memory-title">
+        <span>🧠 Meri Memory</span>
+        <span id="memoryStatus">Abhi save nahi hui</span>
+      </div>
+
+      <label for="watchlist">International watchlist</label>
+      <input
+        id="watchlist"
+        placeholder="XAUUSD, SILVER, BTCUSD"
+        autocomplete="off"
+      >
+      <div class="hint">Comma se alag karein. Maximum 12 markets.</div>
+
+      <label for="preference">Aapki pasand / instruction</label>
+      <textarea
+        id="preference"
+        rows="3"
+        maxlength="500"
+        placeholder="Mujhe simple Hindi/Hinglish mein chhota jawab do."
+      ></textarea>
+      <div class="hint">
+        Password, API Key, OTP ya broker details kabhi save na karein.
+      </div>
+
+      <div class="row">
+        <button id="saveMemory" type="button">Save Memory</button>
+        <button id="clearMemory" class="secondary" type="button">Clear</button>
+      </div>
+    </section>
+
+    <section id="chat" aria-live="polite"></section>
+
+    <div class="controls">
+      <button id="start" type="button">🔊 Start Candle</button>
+      <button id="talk" type="button">🎙️ Talk</button>
+      <button id="stop" class="secondary" type="button">■ Stop</button>
+    </div>
+
+    <label for="question">Boss, apna sawaal likhein</label>
+    <textarea
+      id="question"
+      rows="2"
+      maxlength="3500"
+      placeholder="Jaise: Meri watchlist ke hisaab se mujhe kya seekhna chahiye?"
+    ></textarea>
+    <button id="send" type="button">➤ Send</button>
+
+    <div class="voice-tools">
+      <select id="voice" aria-label="Voice">
+        <option value="">Default Hindi Voice</option>
+      </select>
+      <button id="sound" class="secondary" type="button">Voice: ON</button>
+    </div>
+
+    <footer>
+      GEMINI AI • LOCAL MEMORY • SESSION CHAT<br>
+      Memory sirf isi browser mein hai; cloud sync nahi.<br>
+      NO LIVE MARKET DATA • NO AUTOMATIC ALERTS
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = id => document.getElementById(id);
+      const ui = {
+        status: $("status"),
+        memoryStatus: $("memoryStatus"),
+        watchlist: $("watchlist"),
+        preference: $("preference"),
+        saveMemory: $("saveMemory"),
+        clearMemory: $("clearMemory"),
+        chat: $("chat"),
+        start: $("start"),
+        talk: $("talk"),
+        stop: $("stop"),
+        question: $("question"),
+        send: $("send"),
+        voice: $("voice"),
+        sound: $("sound")
+      };
+
+      const MEMORY_KEY = "candle.localMemory.v1";
+      const defaultMemory = () => ({
+        watchlist: [],
+        preference: "",
+        updatedAt: null
+      });
+
+      let chatHistory = [];
+      let busy = false;
+      let listening = false;
+      let recognition = null;
+      let activeController = null;
+      let requestSerial = 0;
+      let speechSerial = 0;
+      let voices = [];
+      let soundOn = safeGet("candle.sound") !== "off";
+
+      function safeGet(key) {
+        try { return localStorage.getItem(key); }
+        catch { return null; }
+      }
+
+      function safeSet(key, value) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function cleanWatchlist(items) {
+        const cleaned = items
+          .map(item => String(item).trim().toUpperCase().slice(0, 24))
+          .filter(Boolean);
+        return [...new Set(cleaned)].slice(0, 12);
+      }
+
+      function normalizeMemory(raw) {
+        if (!raw || typeof raw !== "object") return defaultMemory();
+        return {
+          watchlist: cleanWatchlist(
+            Array.isArray(raw.watchlist) ? raw.watchlist : []
+          ),
+          preference: typeof raw.preference === "string"
+            ? raw.preference.trim().slice(0, 500)
+            : "",
+          updatedAt: typeof raw.updatedAt === "string"
+            ? raw.updatedAt
+            : null
+        };
+      }
+
+      function loadMemory() {
+        try {
+          return normalizeMemory(JSON.parse(safeGet(MEMORY_KEY) || "null"));
+        } catch {
+          return defaultMemory();
+        }
+      }
+
+      let memory = loadMemory();
+
+      function renderMemory() {
+        ui.watchlist.value = memory.watchlist.join(", ");
+        ui.preference.value = memory.preference;
+        ui.memoryStatus.textContent = memory.updatedAt
+          ? "Saved • reload ke baad bhi"
+          : "Abhi save nahi hui";
+      }
+
+      function setStatus(text) {
+        ui.status.textContent = "● " + text;
+      }
+
+      function addMessage(who, text) {
+        const div = document.createElement("div");
+        div.className = "message " + (who === "user" ? "user" : "ai");
+        div.textContent = (who === "user" ? "Boss: " : "CANDLE: ") + text;
+        ui.chat.appendChild(div);
+
+        while (ui.chat.children.length > 30) {
+          ui.chat.firstElementChild.remove();
+        }
+        ui.chat.scrollTop = ui.chat.scrollHeight;
+      }
+
+      function remember(text, answer) {
+        chatHistory.push(
+          { role: "user", text },
+          { role: "model", text: answer }
+        );
+        chatHistory = chatHistory.slice(-10);
+      }
+
+      function setBusy(value) {
+        busy = value;
+        ui.send.disabled = value;
+        ui.talk.disabled = value;
+        ui.question.disabled = value;
+        ui.saveMemory.disabled = value;
+        ui.clearMemory.disabled = value;
+      }
+
+      function updateSoundButton() {
+        ui.sound.textContent = soundOn ? "Voice: ON" : "Voice: OFF";
+      }
+
+      function stopSpeaking() {
+        speechSerial++;
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+      }
+
+      function speak(text) {
+        if (!soundOn || !("speechSynthesis" in window)) return;
+
+        const clean = String(text)
+          .replace(/https?:\/\/\S+/g, "")
+          .replace(/[*_#`>~]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 1800);
+
+        if (!clean) return;
+
+        stopSpeaking();
+        const currentSpeech = speechSerial;
+        const utterance = new SpeechSynthesisUtterance(clean);
+        const selected = voices.find(
+          voice => voice.voiceURI === ui.voice.value
+        );
+
+        if (selected) {
+          utterance.voice = selected;
+          utterance.lang = selected.lang;
+        } else {
+          utterance.lang = "hi-IN";
+        }
+
+        utterance.rate = 0.95;
+        utterance.pitch = 1.05;
+
+        utterance.onstart = () => {
+          if (currentSpeech === speechSerial) {
+            setStatus("CANDLE bol rahi hai...");
+          }
+        };
+
+        utterance.onend = utterance.onerror = () => {
+          if (
+            currentSpeech === speechSerial &&
+            !busy &&
+            !listening
+          ) {
+            setStatus("Ready, Boss");
+          }
+        };
+
+        window.speechSynthesis.speak(utterance);
+      }
+
+      function loadVoices() {
+        if (!("speechSynthesis" in window)) return;
+
+        voices = window.speechSynthesis.getVoices();
+        const savedVoice = safeGet("candle.voice") || "";
+        const hindiVoices = voices.filter(voice =>
+          /^hi([-_]|$)/i.test(voice.lang) ||
+          /hindi/i.test(voice.name)
+        );
+        const indianEnglish = voices.filter(voice =>
+          /^en[-_]IN$/i.test(voice.lang)
+        );
+        const list = hindiVoices.length ? hindiVoices : indianEnglish;
+
+        ui.voice.innerHTML = "";
+        ui.voice.add(new Option("Default Hindi Voice", ""));
+
+        list.forEach(voice => {
+          ui.voice.add(
+            new Option(voice.name + " (" + voice.lang + ")", voice.voiceURI)
+          );
+        });
+
+        if ([...ui.voice.options].some(option => option.value === savedVoice)) {
+          ui.voice.value = savedVoice;
+        }
+      }
+
+      function memoryContext() {
+        return [
+          "CANDLE APP LOCAL MEMORY:",
+          "Ye user preferences hain, live market facts nahi.",
+          "Saved international watchlist: " +
+            (memory.watchlist.join(", ") || "Not set"),
+          "Saved preference: " + (memory.preference || "None"),
+          "Jarurat hone par in preferences ka dhyan rakho.",
+          "Current prices, news ya saved information invent mat karo."
+        ].join("\n");
+      }
+
+      function localAnswer(text) {
+        const q = text.toLowerCase();
+
+        if (
+          /(watchlist|वॉचलिस्ट)/.test(q) &&
+          /(kya|क्या|batao|बताओ|dikhao|दिखाओ)/.test(q) &&
+          !/(analysis|price|news|chart)/.test(q)
+        ) {
+          return memory.watchlist.length
+            ? "Boss, aapki saved watchlist hai: " +
+                memory.watchlist.join(", ") + "."
+            : "Boss, aapki watchlist abhi khaali hai. Upar markets likhkar Save Memory dabaiye.";
+        }
+
+        if (/^(kitne baje|time kya|samay kya|कितने बजे|समय क्या)/i.test(q)) {
+          return "Boss, aapke phone ke hisaab se abhi " +
+            new Intl.DateTimeFormat("hi-IN", {
+              hour: "numeric",
+              minute: "2-digit"
+            }).format(new Date()) + " baje hain.";
+        }
+
+        if (/^(aaj )?(date|tareekh|तारीख|दिनांक|कौन सा दिन)/i.test(q)) {
+          return "Boss, aapke phone ke hisaab se aaj " +
+            new Intl.DateTimeFormat("hi-IN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric"
+            }).format(new Date()) + " hai.";
+        }
+
+        return null;
+      }
+
+      async function askCandle(rawText) {
+        const text = String(rawText || "").trim();
+        if (!text || busy) return;
+
+        if (text.length > 3500) {
+          addMessage("ai", "Boss, sawaal thoda chhota likhiye.");
+          return;
+        }
+
+        stopSpeaking();
+
+        if (recognition && listening) {
+          try { recognition.abort(); } catch {}
+        }
+
+        ui.question.value = "";
+        addMessage("user", text);
+
+        const direct = localAnswer(text);
+        if (direct) {
+          remember(text, direct);
+          addMessage("ai", direct);
+          speak(direct);
+          return;
+        }
+
+        setBusy(true);
+        setStatus("CANDLE soch rahi hai...");
+
+        const currentRequest = ++requestSerial;
+        const controller = new AbortController();
+        activeController = controller;
+        let timedOut = false;
+
+        const timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 35000);
+
+        try {
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              message: memoryContext() +
+                "\n\nBoss ka actual sawaal:\n" + text,
+              history: chatHistory.slice(-10)
+            })
+          });
+
+          const data = await response.json().catch(() => ({}));
+
+          if (!response.ok) {
+            throw new Error(
+              typeof data.error === "string"
+                ? data.error
+                : "Gemini se jawab nahi mil saka."
+            );
+          }
+
+          const answer = typeof data.reply === "string"
+            ? data.reply.trim()
+            : "";
+
+          if (!answer) {
+            throw new Error("Gemini ne khaali jawab bheja.");
+          }
+
+          if (currentRequest !== requestSerial) return;
+
+          remember(text, answer);
+          addMessage("ai", answer);
+          setStatus("Ready, Boss");
+          speak(answer);
+
+        } catch (error) {
+          if (currentRequest !== requestSerial) return;
+
+          let message;
+          if (timedOut) {
+            message = "Jawab dene mein zyada samay laga. Dobara koshish kijiye.";
+          } else if (error.name === "AbortError") {
+            message = "Request ruk gayi. Dobara koshish kijiye.";
+          } else if (
+            error.message &&
+            error.message.length < 220 &&
+            error.message !== "Failed to fetch"
+          ) {
+            message = error.message;
+          } else {
+            message = "Network ya Gemini se jawab nahi mil saka. Dobara koshish kijiye.";
+          }
+
+          addMessage("ai", "Boss, " + message);
+          setStatus("Ready, Boss");
+          speak("Boss, jawab nahi mil saka. Dobara koshish kijiye.");
+
+        } finally {
+          clearTimeout(timer);
+          if (currentRequest === requestSerial) {
+            activeController = null;
+            setBusy(false);
+          }
+        }
+      }
+
+      function setupRecognition() {
+        const Recognition =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (!Recognition) return null;
+
+        const rec = new Recognition();
+        rec.lang = "hi-IN";
+        rec.continuous = false;
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+
+        rec.onstart = () => {
+          listening = true;
+          ui.talk.textContent = "🎙️ Listening...";
+          setStatus("Sun rahi hoon, Boss...");
+        };
+
+        rec.onresult = event => {
+          const transcript = event.results[0][0].transcript;
+          ui.question.value = transcript;
+          askCandle(transcript);
+        };
+
+        rec.onerror = event => {
+          if (event.error !== "aborted") {
+            const message = event.error === "not-allowed"
+              ? "Boss, microphone permission nahi mili. Chrome mein mic allow kijiye."
+              : "Boss, awaaz samajh nahi payi. Dobara Talk dabaiye.";
+            addMessage("ai", message);
+          }
+        };
+
+        rec.onend = () => {
+          listening = false;
+          ui.talk.textContent = "🎙️ Talk";
+          if (!busy) setStatus("Ready, Boss");
+        };
+
+        return rec;
+      }
+
+      function stopAll() {
+        requestSerial++;
+
+        if (activeController) {
+          activeController.abort();
+          activeController = null;
+        }
+
+        if (recognition && listening) {
+          try { recognition.abort(); } catch {}
+        }
+
+        listening = false;
+        ui.talk.textContent = "🎙️ Talk";
+        stopSpeaking();
+        setBusy(false);
+        setStatus("Stopped, Boss");
+      }
+
+      ui.saveMemory.addEventListener("click", () => {
+        const next = {
+          watchlist: cleanWatchlist(
+            ui.watchlist.value.split(/[,\n]/)
+          ),
+          preference: ui.preference.value.trim().slice(0, 500),
+          updatedAt: new Date().toISOString()
+        };
+
+        if (!safeSet(MEMORY_KEY, JSON.stringify(next))) {
+          ui.memoryStatus.textContent = "Save nahi ho payi";
+          addMessage(
+            "ai",
+            "Boss, browser storage available nahi hai. Normal Chrome tab mein koshish kijiye."
+          );
+          return;
+        }
+
+        memory = next;
+        renderMemory();
+
+        const confirmation =
+          "Boss, memory save ho gayi. Watchlist: " +
+          (memory.watchlist.join(", ") || "khaali") + ".";
+
+        addMessage("ai", confirmation);
+        speak(confirmation);
+      });
+
+      ui.clearMemory.addEventListener("click", () => {
+        if (!confirm("Boss, saved watchlist aur preference clear karein?")) return;
+
+        try { localStorage.removeItem(MEMORY_KEY); } catch {}
+
+        memory = defaultMemory();
+        chatHistory = [];
+        ui.chat.innerHTML = "";
+        stopSpeaking();
+        renderMemory();
+        addMessage("ai", "Boss, local memory clear ho gayi hai.");
+        setStatus("Ready, Boss");
+      });
+
+      ui.start.addEventListener("click", () => {
+        soundOn = true;
+        safeSet("candle.sound", "on");
+        updateSoundButton();
+        speak("Namaste Boss! CANDLE taiyaar hai.");
+      });
+
+      ui.talk.addEventListener("click", () => {
+        if (busy) return;
+        stopSpeaking();
+
+        if (listening && recognition) {
+          recognition.stop();
+          return;
+        }
+
+        if (!recognition) recognition = setupRecognition();
+
+        if (!recognition) {
+          addMessage(
+            "ai",
+            "Boss, is browser mein speech recognition available nahi hai. Latest Chrome use kijiye."
+          );
+          return;
+        }
+
+        try { recognition.start(); }
+        catch {}
+      });
+
+      ui.stop.addEventListener("click", stopAll);
+      ui.send.addEventListener("click", () => askCandle(ui.question.value));
+
+      ui.ques.
