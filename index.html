@@ -726,4 +726,38 @@
       ui.stop.addEventListener("click", stopAll);
       ui.send.addEventListener("click", () => askCandle(ui.question.value));
 
-      ui.ques.
+      ui.question.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    askCandle(ui.question.value);
+  }
+});
+
+ui.sound.addEventListener("click", () => {
+  soundOn = !soundOn;
+  safeSet("candle.sound", soundOn ? "on" : "off");
+  updateSoundButton();
+  if (!soundOn) stopSpeaking();
+});
+
+ui.voice.addEventListener("change", () => {
+  safeSet("candle.voice", ui.voice.value);
+});
+
+if ("speechSynthesis" in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+renderMemory();
+updateSoundButton();
+
+addMessage(
+  "ai",
+  "Namaste Boss! Apni watchlist aur pasand likhkar Save Memory dabaiye. Phir main AI jawab mein unka dhyan rakhungi."
+);
+
+    })();
+  </script>
+</body>
+</html>
