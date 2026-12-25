@@ -321,13 +321,18 @@ export default async function handler(req, res) {
       "Public exchange/CFTC indicators hain. Ye buy/sell signal, real-time institutional feed ya big players ki intention ka proof nahi hain."
   };
 
-  if (bitcoin.status === "rejected") {
+    if (bitcoin.status === "rejected") {
+    const reason = bitcoin.reason;
+
     data.errors.push({
       section: "bitcoin",
-      error:
-        "Bitcoin futures data abhi uplabdh nahi hai. Binance aur Bybit dono sources try kiye gaye."
+      error: "Bitcoin futures data abhi uplabdh nahi hai.",
+      details:
+        reason instanceof Error
+          ? reason.message
+          : String(reason)
     });
-  }
+    }
 
   if (gold.status === "rejected") {
     data.errors.push({
