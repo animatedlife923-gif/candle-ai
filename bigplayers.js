@@ -9,14 +9,20 @@
 
   function node(tag, className, text) {
     const item = document.createElement(tag);
+
     if (className) item.className = className;
     if (text !== undefined) item.textContent = text;
+
     return item;
   }
 
   function number(value) {
-    if (value === null || value === undefined) return "Unavailable";
+    if (value === null || value === undefined) {
+      return "Unavailable";
+    }
+
     const parsed = Number(value);
+
     return Number.isFinite(parsed)
       ? new Intl.NumberFormat("en-US", {
           maximumFractionDigits: 6
@@ -26,6 +32,7 @@
 
   function time(value) {
     const date = new Date(value);
+
     return value && !Number.isNaN(date.getTime())
       ? date.toLocaleString("hi-IN", {
           day: "2-digit",
@@ -39,122 +46,238 @@
 
   function link(url, label) {
     const item = node("a", "bp-link", label);
+
     if (/^https?:\/\//i.test(url || "")) {
       item.href = url;
       item.target = "_blank";
       item.rel = "noopener noreferrer";
     }
+
     return item;
   }
 
   function metric(label, value) {
     const row = node("div", "bp-metric");
+
     row.append(
       node("span", "", label),
       node("b", "", value)
     );
+
     return row;
   }
 
   function render() {
     const root = document.getElementById("bigPlayerData");
+
     if (!root) return;
+
     root.textContent = "";
 
     const data = state.data;
 
     if (!data) {
-      root.append(node(
-        "div",
-        "bp-muted",
-        "Big-player data abhi uplabdh nahi hai."
-      ));
+      root.append(
+        node(
+          "div",
+          "bp-muted",
+          "Big-player data abhi uplabdh nahi hai."
+        )
+      );
+
       return;
     }
 
     if (data.bitcoin) {
       const btc = data.bitcoin;
       const card = node("div", "bp-card");
+
       card.append(
-        node("b", "", "₿ Bitcoin Futures • Binance"),
-        metric("Mark price", number(btc.price) + " USD"),
-        metric("Funding rate", number(btc.fundingRatePercent) + "%"),
-        metric("Open interest", number(btc.openInterestBTC) + " BTC"),
+        node(
+          "b",
+          "",
+          "₿ Bitcoin Futures • " +
+            (btc.instrument || "Public Exchange")
+        ),
+
+        // OKX last price deta hai; isliye generic "Price" label sahi hai.
+        metric(
+          "Price",
+          number(btc.price) + " USD"
+        ),
+
+        metric(
+          "Funding rate",
+          number(btc.fundingRatePercent) + "%"
+        ),
+
+        metric(
+          "Open interest",
+          number(btc.openInterestBTC) + " BTC"
+        ),
+
         metric(
           "OI change • 5 min",
-          number(btc.openInterestChange5mPercent) + "%"
+          btc.openInterestChange5mPercent === null ||
+            btc.openInterestChange5mPercent === undefined
+            ? "Unavailable"
+            : number(
+                btc.openInterestChange5mPercent
+              ) + "%"
         ),
-        metric("24h volume", number(btc.quoteVolume24hUSD) + " USD"),
-        node("small", "bp-muted", "Observed: " + time(btc.observedAt)),
-        link(btc.sourceUrl, "Binance source ↗"),
-        node("small", "bp-muted", btc.limitations)
+
+        metric(
+          "24h volume",
+          number(btc.quoteVolume24hUSD) +
+            " USD" +
+            (/OKX/i.test(btc.source || "")
+              ? " (approx.)"
+              : "")
+        ),
+
+        node(
+          "small",
+          "bp-muted",
+          "Observed: " + time(btc.observedAt)
+        ),
+
+        link(
+          btc.sourceUrl,
+          (btc.source || "Public exchange source") +
+            " ↗"
+        ),
+
+        node(
+          "small",
+          "bp-muted",
+          btc.limitations
+        )
       );
+
       root.append(card);
     } else {
       const card = node("div", "bp-card");
+
       card.append(
         node("b", "", "₿ Bitcoin Futures"),
+
         node(
           "div",
           "bp-warning",
-          "Binance futures data abhi available nahi hai. Baaki indicators kaam kar sakte hain."
+          "Bitcoin futures data abhi available nahi hai. Baaki indicators kaam kar sakte hain."
         )
       );
+
       root.append(card);
     }
 
     if (data.goldCOT) {
       const gold = data.goldCOT;
       const card = node("div", "bp-card");
+
       card.append(
-        node("b", "", "🥇 Gold • Official CFTC COT"),
-        metric("Report date", gold.reportDate || "Unavailable"),
-        metric("Open interest", number(gold.openInterestContracts) + " contracts"),
-        metric("Non-commercial long", number(gold.nonCommercialLong)),
-        metric("Non-commercial short", number(gold.nonCommercialShort)),
-        metric("Non-commercial NET", number(gold.nonCommercialNet)),
+        node(
+          "b",
+          "",
+          "🥇 Gold • Official CFTC COT"
+        ),
+
+        metric(
+          "Report date",
+          gold.reportDate || "Unavailable"
+        ),
+
+        metric(
+          "Open interest",
+          number(gold.openInterestContracts) +
+            " contracts"
+        ),
+
+        metric(
+          "Non-commercial long",
+          number(gold.nonCommercialLong)
+        ),
+
+        metric(
+          "Non-commercial short",
+          number(gold.nonCommercialShort)
+        ),
+
+        metric(
+          "Non-commercial NET",
+          number(gold.nonCommercialNet)
+        ),
+
         node(
           "small",
           "bp-muted",
           "NET = Long − Short. Positive net matlab is report mein long positions zyada hain; future rise ki guarantee nahi."
         ),
-        link(gold.sourceUrl, "Official CFTC source ↗"),
-        node("small", "bp-muted", gold.limitations)
+
+        link(
+          gold.sourceUrl,
+          "Official CFTC source ↗"
+        ),
+
+        node(
+          "small",
+          "bp-muted",
+          gold.limitations
+        )
       );
+
       root.append(card);
     }
   }
 
   async function loadData() {
     if (state.loading) return;
+
     state.loading = true;
 
-    const status = document.getElementById("bigPlayerStatus");
-    const button = document.getElementById("bigPlayerRefresh");
+    const status =
+      document.getElementById("bigPlayerStatus");
+
+    const button =
+      document.getElementById("bigPlayerRefresh");
+
     button.disabled = true;
     button.textContent = "Loading…";
-    status.textContent = "Public positioning data aa raha hai…";
+
+    status.textContent =
+      "Public positioning data aa raha hai…";
 
     try {
-      const response = await fetch("/api/bigplayers", {
-        cache: "no-store"
-      });
-      const data = await response.json().catch(() => ({}));
+      const response = await fetch(
+        "/api/bigplayers",
+        {
+          cache: "no-store"
+        }
+      );
+
+      const data = await response
+        .json()
+        .catch(() => ({}));
 
       if (!response.ok || data.ok === false) {
-        throw new Error(data.error || "Data unavailable");
+        throw new Error(
+          data.error || "Data unavailable"
+        );
       }
 
       state.data = data;
       render();
 
       status.textContent =
-        "Checked: " + time(data.checkedAt) +
+        "Checked: " +
+        time(data.checkedAt) +
         (data.errors?.length
           ? " • Kuch sources unavailable"
           : " • Sources connected");
 
-      document.getElementById("bigPlayerAnalysis").textContent =
+      document.getElementById(
+        "bigPlayerAnalysis"
+      ).textContent =
         "Explain dabakar data ka simple meaning aur limitations samjhein.";
     } catch (error) {
       status.textContent = error.message;
@@ -167,20 +290,30 @@
 
   async function explainData() {
     if (state.aiLoading || !state.data) return;
+
     state.aiLoading = true;
 
-    const button = document.getElementById("bigPlayerExplain");
-    const output = document.getElementById("bigPlayerAnalysis");
+    const button =
+      document.getElementById("bigPlayerExplain");
+
+    const output =
+      document.getElementById("bigPlayerAnalysis");
+
     button.disabled = true;
     button.textContent = "Soch rahi hoon…";
-    output.textContent = "CANDLE positioning samajh rahi hai…";
+
+    output.textContent =
+      "CANDLE positioning samajh rahi hai…";
 
     const instruction = [
       "Boss ko simple Hindi/Hinglish mein maximum 200 words mein samjhao.",
       "Sirf diye gaye DATA ka use karo.",
       "Non-commercial NET ka simple matlab batao.",
       "Gold COT weekly delayed report hai.",
+      "Bitcoin ka provider sirf DATA ke source field se pehchano; khud se Binance, Bybit ya OKX assume mat karo.",
       "Agar bitcoin null hai to funding/OI unavailable kaho, estimate mat banao.",
+      "Agar openInterestChange5mPercent null hai to use unavailable kaho.",
+      "OKX ka 24h USD volume approximate hai.",
       "Possible bullish/bearish/risk scenarios de sakte ho, lekin prediction guarantee nahi.",
       "Institution ya whale ki intention ka claim mat karo.",
       "Format: Facts, Possible meaning, Risk.",
@@ -192,13 +325,26 @@
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: instruction, history: [] })
+
+        headers: {
+          "Content-Type": "application/json"
+        },
+
+        body: JSON.stringify({
+          message: instruction,
+          history: []
+        })
       });
-      const data = await response.json().catch(() => ({}));
+
+      const data = await response
+        .json()
+        .catch(() => ({}));
 
       if (!response.ok || !data.reply) {
-        throw new Error(data.error || "AI explanation unavailable");
+        throw new Error(
+          data.error ||
+            "AI explanation unavailable"
+        );
       }
 
       output.textContent = data.reply
@@ -206,7 +352,9 @@
         .replace(/^#{1,6}\s*/gm, "")
         .trim();
     } catch (error) {
-      output.textContent = "Boss, explanation nahi mil saka: " + error.message;
+      output.textContent =
+        "Boss, explanation nahi mil saka: " +
+        error.message;
     } finally {
       state.aiLoading = false;
       button.disabled = false;
@@ -215,7 +363,9 @@
   }
 
   function speak() {
-    if (!("speechSynthesis" in window)) return;
+    if (!("speechSynthesis" in window)) {
+      return;
+    }
 
     const analysis = document
       .getElementById("bigPlayerAnalysis")
@@ -223,13 +373,18 @@
 
     let text = analysis;
 
-    if (!state.data?.goldCOT && !state.data?.bitcoin) {
-      text = "Boss, pehle big player data refresh kijiye.";
+    if (
+      !state.data?.goldCOT &&
+      !state.data?.bitcoin
+    ) {
+      text =
+        "Boss, pehle big player data refresh kijiye.";
     } else if (
       !analysis ||
       analysis.startsWith("Explain dabakar")
     ) {
       const gold = state.data.goldCOT;
+
       text = gold
         ? "Boss, CFTC Gold report mein non commercial net positioning " +
           number(gold.nonCommercialNet) +
@@ -238,25 +393,48 @@
     }
 
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(
-      text.replace(/[*_#`>~]/g, "").slice(0, 1800)
-    );
-    const voices = window.speechSynthesis.getVoices();
-    const saved = localStorage.getItem("candle.voice");
-    const selected =
-      voices.find(voice => voice.voiceURI === saved) ||
-      voices.find(voice => /^hi[-_]/i.test(voice.lang));
 
-    if (selected) utterance.voice = selected;
-    utterance.lang = selected ? selected.lang : "hi-IN";
+    const utterance =
+      new SpeechSynthesisUtterance(
+        text
+          .replace(/[*_#`>~]/g, "")
+          .slice(0, 1800)
+      );
+
+    const voices =
+      window.speechSynthesis.getVoices();
+
+    const saved =
+      localStorage.getItem("candle.voice");
+
+    const selected =
+      voices.find(
+        (voice) => voice.voiceURI === saved
+      ) ||
+      voices.find(
+        (voice) => /^hi[-_]/i.test(voice.lang)
+      );
+
+    if (selected) {
+      utterance.voice = selected;
+    }
+
+    utterance.lang = selected
+      ? selected.lang
+      : "hi-IN";
+
     utterance.rate = 0.95;
+
     window.speechSynthesis.speak(utterance);
   }
 
   function init() {
-    if (document.getElementById("bigPlayers")) return;
+    if (document.getElementById("bigPlayers")) {
+      return;
+    }
 
     const style = node("style");
+
     style.textContent = `
       #bigPlayers{background:#11161b;border:1px solid #66552d;
         border-radius:20px;padding:16px;margin:0 0 16px}
@@ -281,48 +459,82 @@
       #bigPlayerStatus{color:#8fc8ae;font-size:12px;
         line-height:1.5;margin-top:8px}
     `;
+
     document.head.appendChild(style);
 
     const panel = node("section");
     panel.id = "bigPlayers";
+
     panel.innerHTML = `
       <div class="bp-head">
         <b>🏦 BIG-PLAYER INDICATORS</b>
-        <button id="bigPlayerRefresh" type="button">↻ Refresh</button>
+        <button id="bigPlayerRefresh" type="button">
+          ↻ Refresh
+        </button>
       </div>
-      <div id="bigPlayerStatus">Data load hoga…</div>
+
+      <div id="bigPlayerStatus">
+        Data load hoga…
+      </div>
+
       <div id="bigPlayerData"></div>
+
       <div class="bp-actions">
-        <button id="bigPlayerExplain" type="button">✦ Explain</button>
-        <button id="bigPlayerSpeak" class="bp-secondary" type="button">
+        <button id="bigPlayerExplain" type="button">
+          ✦ Explain
+        </button>
+
+        <button
+          id="bigPlayerSpeak"
+          class="bp-secondary"
+          type="button"
+        >
           🔊 Speak
         </button>
       </div>
+
       <div id="bigPlayerAnalysis">
         Explain dabakar simple meaning samjhein.
       </div>
+
       <small class="bp-muted">
         Positioning intention ya buy/sell signal ka proof nahi hai.
         COT weekly delayed hai. Liquidations/ETF flows abhi connected nahi hain.
       </small>
     `;
 
-    const calendar = document.getElementById("candleCalendar");
-    if (calendar) calendar.insertAdjacentElement("afterend", panel);
-    else document.body.prepend(panel);
+    const calendar =
+      document.getElementById("candleCalendar");
 
-    document.getElementById("bigPlayerRefresh")
+    if (calendar) {
+      calendar.insertAdjacentElement(
+        "afterend",
+        panel
+      );
+    } else {
+      document.body.prepend(panel);
+    }
+
+    document
+      .getElementById("bigPlayerRefresh")
       .addEventListener("click", loadData);
-    document.getElementById("bigPlayerExplain")
+
+    document
+      .getElementById("bigPlayerExplain")
       .addEventListener("click", explainData);
-    document.getElementById("bigPlayerSpeak")
+
+    document
+      .getElementById("bigPlayerSpeak")
       .addEventListener("click", speak);
 
     loadData();
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener(
+      "DOMContentLoaded",
+      init
+    );
   } else {
     init();
   }
