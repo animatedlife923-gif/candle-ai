@@ -17,6 +17,10 @@ async function fetchJSON(url, label) {
 }
 
 function number(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -27,33 +31,57 @@ function round(value, digits = 2) {
     : null;
 }
 
-async function getBitcoinFutures() {
+function isoDate(value) {
+  const timestamp = number(value);
+  if (timestamp === null) return null;
+
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toISOString();
+}
+
+function fundingPercent(value) {
+  const rate = number(value);
+  return rate === null ? null : round(rate * 100, 6);
+}
+
+function percentChange(current, previous) {
+  return current !== null && previous !== null && previous !== 0
+    ? round(((current - previous) / previous) * 100, 4)
+    : null;
+}
+
+async function getBinanceBitcoinFutures() {
   const base = "https://fapi.binance.com";
 
-  const [premium, openInterest, history, ticker] = await Promise.all([
+  const [premium, history, ticker] = await Promise.all([
     fetchJSON(
       base + "/fapi/v1/premiumIndex?symbol=BTCUSDT",
-      "Funding"
+      "Binance funding"
     ),
     fetchJSON(
-      base + "/futures/data/openInterestHist?" + new URLSearchParams({
-        symbol: "BTCUSDT",
-        period: "5m",
-        limit: "2"
-      }),
-      "Open interest"
+      base + "/futures/data/openInterestHist?" +
+        new URLSearchParams({
+          symbol: "BTCUSDT",
+          period: "5m",
+          limit: "2"
+        }),
+      "Binance open interest"
     ),
     fetchJSON(
       base + "/fapi/v1/ticker/24hr?symbol=BTCUSDT",
-      "Ticker"
+      "Binance ticker"
     )
   ]);
 
-  const current = Array.isArray(openInterest)
-    ? openInterest.at(-1)
-    : null;
-  const previous = Array.isArray(openInterest) && openInterest.length > 1
-    ? openInterest.at(-2)
+  if (!premium || !ticker || !Array.isArray(history)) {
+    throw new Error("Binance response format invalid");
+  }
+
+  const current = history.at(-1) || null;
+  const previous = history.length > 1
+    ? history.at(-2)
     : null;
 
   const currentOI = number(current?.sumOpenInterest);
@@ -62,28 +90,150 @@ async function getBitcoinFutures() {
   return {
     instrument: "BTCUSDT Binance USD-M Futures",
     price: number(premium.markPrice),
-    fundingRatePercent: round(
-      number(premium.lastFundingRate) * 100,
-      6
-    ),
-    nextFundingTime: premium.nextFundingTime
-      ? new Date(Number(premium.nextFundingTime)).toISOString()
-      : null,
+    fundingRatePercent: fundingPercent(premium.lastFundingRate),
+    nextFundingTime: isoDate(premium.nextFundingTime),
     openInterestBTC: currentOI,
     openInterestUSD: number(current?.sumOpenInterestValue),
     openInterestChange5mPercent:
-      currentOI !== null && previousOI
-        ? round(((currentOI - previousOI) / previousOI) * 100, 4)
-        : null,
+      percentChange(currentOI, previousOI),
     quoteVolume24hUSD: number(ticker.quoteVolume),
-    observedAt: premium.time
-      ? new Date(Number(premium.time)).toISOString()
-      : new Date().toISOString(),
+    observedAt:
+      isoDate(premium.time) ||
+      isoDate(ticker.closeTime) ||
+      new Date().toISOString(),
     source: "Binance Public Futures API",
     sourceUrl: "https://www.binance.com/en/futures/BTCUSDT",
     limitations:
-      "Sirf Binance BTCUSDT futures ka snapshot hai, poori crypto market ya whales ka proof nahi. 24h liquidations is public snapshot se available nahi hain."
+      "Sirf Binance BTCUSDT futures ka snapshot hai, poori crypto market ya whales ka proof nahi. USD values USDT-denominated approximations ho sakti hain. 24h liquidations is public snapshot se available nahi hain."
   };
+}
+
+function bybitRows(payload, label) {
+  if (payload?.retCode !== 0) {
+    throw new Error(
+      label + ": " + (payload?.retMsg || "Bybit API error")
+    );
+  }
+
+  const rows = payload?.result?.list;
+
+  if (!Array.isArray(rows)) {
+    throw new Error(label + ": response list unavailable");
+  }
+
+  return rows;
+}
+
+async function getBybitBitcoinFutures() {
+  const base = "https://api.bytick.com";
+
+  const [tickerPayload, historyPayload] = await Promise.all([
+    fetchJSON(
+      base + "/v5/market/tickers?" +
+        new URLSearchParams({
+          category: "linear",
+          symbol: "BTCUSDT"
+        }),
+      "Bybit ticker"
+    ),
+    fetchJSON(
+      base + "/v5/market/open-interest?" +
+        new URLSearchParams({
+          category: "linear",
+          symbol: "BTCUSDT",
+          intervalTime: "5min",
+          limit: "2"
+        }),
+      "Bybit open interest"
+    )
+  ]);
+
+  const tickerRows = bybitRows(tickerPayload, "Bybit ticker");
+  const historyRows = bybitRows(
+    historyPayload,
+    "Bybit open interest"
+  );
+
+  const ticker = tickerRows[0];
+
+  if (!ticker) {
+    throw new Error("Bybit BTCUSDT ticker unavailable");
+  }
+
+  // Bybit newest data pehle bhej sakta hai; timestamp se sort karna safe hai.
+  const history = [...historyRows]
+    .filter((row) => number(row?.timestamp) !== null)
+    .sort(
+      (a, b) => Number(a.timestamp) - Number(b.timestamp)
+    );
+
+  const current = history.at(-1) || null;
+  const previous = history.length > 1
+    ? history.at(-2)
+    : null;
+
+  const currentOI =
+    number(current?.openInterest) ??
+    number(ticker.openInterest);
+
+  const previousOI = number(previous?.openInterest);
+
+  const price =
+    number(ticker.markPrice) ??
+    number(ticker.lastPrice);
+
+  const openInterestUSD =
+    number(ticker.openInterestValue) ??
+    (
+      currentOI !== null && price !== null
+        ? currentOI * price
+        : null
+    );
+
+  return {
+    instrument: "BTCUSDT Bybit Linear Perpetual",
+    price,
+    fundingRatePercent: fundingPercent(ticker.fundingRate),
+    nextFundingTime: isoDate(ticker.nextFundingTime),
+    openInterestBTC: currentOI,
+    openInterestUSD,
+    openInterestChange5mPercent:
+      percentChange(currentOI, previousOI),
+    quoteVolume24hUSD: number(ticker.turnover24h),
+    observedAt:
+      isoDate(tickerPayload.time) ||
+      isoDate(current?.timestamp) ||
+      new Date().toISOString(),
+    source: "Bybit Public Linear Futures API",
+    sourceUrl: "https://www.bybit.com/trade/usdt/BTCUSDT",
+    limitations:
+      "Binance unavailable hone par Bybit fallback use hua hai. Ye sirf Bybit BTCUSDT linear futures ka snapshot hai, poori crypto market ya whales ka proof nahi. USD values USDT-denominated approximations hain. 24h liquidations is public snapshot se available nahi hain."
+  };
+}
+
+async function getBitcoinFutures() {
+  const providers = [
+    ["Binance", getBinanceBitcoinFutures],
+    ["Bybit", getBybitBitcoinFutures]
+  ];
+
+  const failures = [];
+
+  for (const [name, getData] of providers) {
+    try {
+      return await getData();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : String(error);
+
+      failures.push(name + ": " + message);
+      console.warn("[bigplayers] " + name + " failed: " + message);
+    }
+  }
+
+  throw new Error(
+    failures.join(" | ") || "Bitcoin futures sources unavailable"
+  );
 }
 
 async function getCFTCGold() {
@@ -98,12 +248,22 @@ async function getCFTCGold() {
   const rows = await fetchJSON(url, "CFTC");
   const row = Array.isArray(rows) ? rows[0] : null;
 
-  if (!row) throw new Error("CFTC Gold row unavailable");
+  if (!row) {
+    throw new Error("CFTC Gold row unavailable");
+  }
 
-  const nonCommercialLong = number(row.noncomm_positions_long_all);
-  const nonCommercialShort = number(row.noncomm_positions_short_all);
-  const managedMoneyLong = number(row.m_money_positions_long_all);
-  const managedMoneyShort = number(row.m_money_positions_short_all);
+  const nonCommercialLong = number(
+    row.noncomm_positions_long_all
+  );
+  const nonCommercialShort = number(
+    row.noncomm_positions_short_all
+  );
+  const managedMoneyLong = number(
+    row.m_money_positions_long_all
+  );
+  const managedMoneyShort = number(
+    row.m_money_positions_short_all
+  );
 
   return {
     instrument: "Gold Futures • CFTC Commitments of Traders",
@@ -113,13 +273,15 @@ async function getCFTCGold() {
     nonCommercialLong,
     nonCommercialShort,
     nonCommercialNet:
-      nonCommercialLong !== null && nonCommercialShort !== null
+      nonCommercialLong !== null &&
+      nonCommercialShort !== null
         ? nonCommercialLong - nonCommercialShort
         : null,
     managedMoneyLong,
     managedMoneyShort,
     managedMoneyNet:
-      managedMoneyLong !== null && managedMoneyShort !== null
+      managedMoneyLong !== null &&
+      managedMoneyShort !== null
         ? managedMoneyLong - managedMoneyShort
         : null,
     source: "CFTC Public Reporting • Futures-Only COT",
@@ -133,7 +295,9 @@ async function getCFTCGold() {
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "Sirf GET allowed hai." });
+    return res.status(405).json({
+      error: "Sirf GET allowed hai."
+    });
   }
 
   const [bitcoin, gold] = await Promise.allSettled([
@@ -144,8 +308,14 @@ export default async function handler(req, res) {
   const data = {
     ok: false,
     checkedAt: new Date().toISOString(),
-    bitcoin: bitcoin.status === "fulfilled" ? bitcoin.value : null,
-    goldCOT: gold.status === "fulfilled" ? gold.value : null,
+    bitcoin:
+      bitcoin.status === "fulfilled"
+        ? bitcoin.value
+        : null,
+    goldCOT:
+      gold.status === "fulfilled"
+        ? gold.value
+        : null,
     errors: [],
     disclaimer:
       "Public exchange/CFTC indicators hain. Ye buy/sell signal, real-time institutional feed ya big players ki intention ka proof nahi hain."
@@ -154,7 +324,8 @@ export default async function handler(req, res) {
   if (bitcoin.status === "rejected") {
     data.errors.push({
       section: "bitcoin",
-      error: "Binance futures data abhi uplabdh nahi hai."
+      error:
+        "Bitcoin futures data abhi uplabdh nahi hai. Binance aur Bybit dono sources try kiye gaye."
     });
   }
 
@@ -174,5 +345,7 @@ export default async function handler(req, res) {
       : "no-store"
   );
 
-  return res.status(data.ok ? 200 : 502).json(data);
+  return res
+    .status(data.ok ? 200 : 502)
+    .json(data);
 }
