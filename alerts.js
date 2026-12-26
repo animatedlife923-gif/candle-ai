@@ -715,7 +715,49 @@
         "Ant mein kaho: Ye information hai, buy/sell signal nahi.",
         "",
         "DATA:",
-        JSON.stringify(payload)
+                JSON.stringify({
+          checkedAt: new Date().toISOString(),
+
+          market: extractQuotes(
+            sourceValue(bundle, "market")
+          ),
+
+          bitcoin: bigplayers?.bitcoin
+            ? {
+                source: bigplayers.bitcoin.source,
+                price: bigplayers.bitcoin.price,
+                fundingRatePercent:
+                  bigplayers.bitcoin.fundingRatePercent,
+                openInterestBTC:
+                  bigplayers.bitcoin.openInterestBTC,
+                openInterestUSD:
+                  bigplayers.bitcoin.openInterestUSD
+              }
+            : null,
+
+          goldCOT: bigplayers?.goldCOT
+            ? {
+                reportDate:
+                  bigplayers.goldCOT.reportDate,
+                nonCommercialNet:
+                  bigplayers.goldCOT.nonCommercialNet
+              }
+            : null,
+
+          headlines: headlines
+            .slice(0, 3)
+            .map((item) => ({
+              title: String(item.title).slice(0, 180),
+              source: item.source,
+              publishedAt: item.publishedAt
+            })),
+
+          events: events.slice(0, 2),
+
+          unavailableSources: unavailable.map(
+            (item) => item.source
+          )
+        })
       ].join("\n");
 
       const response = await fetch("/api/chat", {
