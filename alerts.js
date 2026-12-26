@@ -1,8 +1,9 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "candle.smartAlerts.v1";
+  const KEY = "candle.smartAlerts.v1";
   const REFRESH_MS = 300000;
+  const $ = (id) => document.getElementById(id);
 
   const defaults = {
     enabled: false,
@@ -17,18 +18,23 @@
 
   function loadMemory() {
     try {
-      const saved = JSON.parse(
-        localStorage.getItem(STORAGE_KEY) || "{}"
-      );
+      const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
 
       return {
         ...defaults,
         ...saved,
+        enabled: saved.enabled === true,
         seenNews: Array.isArray(saved.seenNews)
           ? saved.seenNews
           : [],
-        sent: saved.sent || {},
-        quotes: saved.quotes || {}
+        sent:
+          saved.sent && typeof saved.sent === "object"
+            ? saved.sent
+            : {},
+        quotes:
+          saved.quotes && typeof saved.quotes === "object"
+            ? saved.quotes
+            : {}
       };
     } catch {
       return {
@@ -44,7 +50,7 @@
 
   const state = {
     data: null,
-    loading: false,
+    pollPromise: null,
     briefLoading: false,
     lastPoll: 0
   };
@@ -53,18 +59,16 @@
     try {
       const cutoff = Date.now() - 30 * 86400000;
 
-      for (const [key, value] of Object.entries(memory.sent)) {
-        if (Number(value) < cutoff) delete memory.sent[key];
-      }
+      Object.entries(memory.sent).forEach(([key, value]) => {
+        if (!Number.isFinite(Number(value)) || Number(value) < cutoff) {
+          delete memory.sent[key];
+        }
+      });
 
       memory.seenNews = memory.seenNews.slice(-250);
-
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(memory)
-      );
+      localStorage.setItem(KEY, JSON.stringify(memory));
     } catch {
-      // App storage unavailable ho tab bhi chalti rahegi.
+      // Storage unavailable ho tab bhi app chalegi.
     }
   }
 
@@ -76,8 +80,13 @@
     }
   }
 
-  function byId(id) {
-    return document.getElementById(id);
+  function number(value) {
+    if (value === null || value === undefined || value === "") {
+      return null;
+    }
+
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   function cleanText(value) {
@@ -100,8 +109,10 @@
 
       const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
-        throw new Error(data.error || ("HTTP " + response.status));
+      if (!response.ok || data.ok === false) {
+        throw new Error(
+          data.error || ("HTTP " + response.status)
+        );
       }
 
       return data;
@@ -110,33 +121,49 @@
     }
   }
 
-  function walk(value, visit, depth = 0) {
-    if (value === null || value === undefined || depth > 7) return;
+  function collectObjects(root) {
+    const rows = [];
+    const visited = new WeakSet();
 
-    if (Array.isArray(value)) {
-      value.slice(0, 100).forEach((item) => {
-        walk(item, visit, depth + 1);
-      });
-      return;
+    function scan(value, depth) {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        depth > 8 ||
+        rows.length > 1200 ||
+        visited.has(value)
+      ) {
+        return;
+      }
+
+      visited.add(value);
+
+      if (Array.isArray(value)) {
+        value.slice(0, 100).forEach((item) => {
+          scan(item, depth + 1);
+        });
+        return;
+      }
+
+      rows.push(value);
+
+      Object.values(value)
+        .slice(0, 80)
+        .forEach((item) => {
+          if (item && typeof item === "object") {
+            scan(item, depth + 1);
+          }
+        });
     }
 
-    if (typeof value !== "object") return;
-
-    visit(value);
-
-    Object.values(value).slice(0, 80).forEach((item) => {
-      if (item && typeof item === "object") {
-        walk(item, visit, depth + 1);
-      }
-    });
+    scan(root, 0);
+    return rows;
   }
 
   function normalizeSymbol(value) {
     const symbol = String(value || "").toUpperCase();
 
-    if (
-      ["XAUUSD", "XAU/USD", "GC=F", "GOLD"].includes(symbol)
-    ) {
+    if (["XAUUSD", "XAU/USD", "GC=F", "GOLD"].includes(symbol)) {
       return "XAUUSD";
     }
 
@@ -150,22 +177,6 @@
     return null;
   }
 
-  function readPrice(item) {
-    const value =
-      item.price ??
-      item.regularMarketPrice ??
-      item.lastPrice ??
-      item.last ??
-      item.close;
-
-    if (value === "" || value === null || value === undefined) {
-      return null;
-    }
-
-    const price = Number(value);
-    return Number.isFinite(price) && price > 0 ? price : null;
-  }
-
   function extractQuotes(payload) {
     const found = {};
 
@@ -173,30 +184,35 @@
       const symbol = normalizeSymbol(symbolValue);
       if (!symbol || found[symbol]) return;
 
-      const price = readPrice(item);
-      if (price === null) return;
+      const price = number(
+        item.price ??
+        item.regularMarketPrice ??
+        item.lastPrice ??
+        item.last ??
+        item.close
+      );
+
+      if (price === null || price <= 0) return;
 
       found[symbol] = {
         price,
         observedAt:
           item.observedAt ||
-          item.regularMarketTime ||
           item.timestamp ||
           item.updatedAt ||
           null
       };
     }
 
-    walk(payload, (item) => {
+    collectObjects(payload).forEach((item) => {
       add(
         item.symbol ||
           item.requestedSymbol ||
-          item.querySymbol ||
-          item.id,
+          item.querySymbol,
         item
       );
 
-      for (const [key, value] of Object.entries(item)) {
+      Object.entries(item).forEach(([key, value]) => {
         if (
           value &&
           typeof value === "object" &&
@@ -204,7 +220,7 @@
         ) {
           add(key, value);
         }
-      }
+      });
     });
 
     return found;
@@ -214,21 +230,12 @@
     const items = [];
     const unique = new Set();
 
-    walk(payload, (item) => {
+    collectObjects(payload).forEach((item) => {
       const title = String(
         item.title || item.headline || ""
       ).trim();
 
       if (title.length < 12) return;
-
-      const sourceValue = item.source;
-      const source =
-        typeof sourceValue === "string"
-          ? sourceValue
-          : sourceValue?.name ||
-            item.publisher ||
-            item.feed ||
-            "";
 
       const url = item.url || item.link || item.guid || "";
 
@@ -237,25 +244,29 @@
         item.pubDate ||
         item.published ||
         item.date ||
-        item.time ||
         null;
 
       const id = String(
-        item.id || url || (publishedAt + "|" + title)
+        url || (publishedAt + "|" + title)
       );
 
       if (unique.has(id)) return;
       unique.add(id);
+
+      const sourceValue = item.source;
 
       items.push({
         id,
         title,
         url,
         publishedAt,
-        source,
-        official:
-          item.official === true ||
-          /official|federal reserve|ecb/i.test(source)
+        source:
+          typeof sourceValue === "string"
+            ? sourceValue
+            : sourceValue?.name ||
+              item.publisher ||
+              item.feed ||
+              ""
       });
     });
 
@@ -264,6 +275,12 @@
 
   function importantHeadline(title) {
     return /fomc|federal reserve|\bfed\b|powell|ecb|rate decision|interest rate|\bcpi\b|inflation|\bpce\b|payroll|\bnfp\b|jobs report|\bgdp\b|central bank|emergency meeting|missile|military attack|ceasefire|war escalation|sanctions|etf approval|etf flow/i.test(
+      title
+    );
+  }
+
+  function relevantHeadline(title) {
+    return /bitcoin|crypto|gold|silver|forex|dollar|\bdxy\b|oil|crude|treasur|yield|federal reserve|\bfed\b|ecb|central bank|inflation|\bcpi\b|payroll|\bnfp\b|\bgdp\b|etf|market|stocks|sanctions|geopolitic/i.test(
       title
     );
   }
@@ -281,16 +298,20 @@
       return null;
     }
 
-    if (typeof value === "string" && /^\d+$/.test(value)) {
-      value = Number(value);
+    if (
+      typeof value === "number" ||
+      (typeof value === "string" && /^\d+$/.test(value))
+    ) {
+      let timestamp = Number(value);
+
+      if (timestamp < 100000000000) {
+        timestamp *= 1000;
+      }
+
+      return Number.isFinite(timestamp) ? timestamp : null;
     }
 
-    if (typeof value === "number") {
-      if (value < 100000000000) value *= 1000;
-      return Number.isFinite(value) ? value : null;
-    }
-
-    const parsed = new Date(value).getTime();
+    const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : null;
   }
 
@@ -298,12 +319,13 @@
     const events = [];
     const unique = new Set();
 
-    walk(payload, (item) => {
+    collectObjects(payload).forEach((item) => {
       const title = String(
         item.title || item.event || item.name || ""
       ).trim();
 
       const impact = item.impact ?? item.importance;
+
       const high =
         /high/i.test(String(impact || "")) ||
         Number(impact) === 3;
@@ -314,8 +336,13 @@
 
       const id = String(
         item.id ||
-          (title + "|" + timestamp + "|" +
-            (item.currency || item.country || ""))
+          (
+            title +
+            "|" +
+            timestamp +
+            "|" +
+            (item.currency || item.country || "")
+          )
       );
 
       if (unique.has(id)) return;
@@ -344,10 +371,10 @@
     );
 
     const voices = window.speechSynthesis.getVoices();
-    const saved = stored("candle.voice");
+    const savedVoice = stored("candle.voice");
 
     const selected =
-      voices.find((voice) => voice.voiceURI === saved) ||
+      voices.find((voice) => voice.voiceURI === savedVoice) ||
       voices.find((voice) => /^hi[-_]/i.test(voice.lang));
 
     if (selected) utterance.voice = selected;
@@ -358,9 +385,12 @@
     window.speechSynthesis.speak(utterance);
   }
 
-  function oldCalendarReminderOn() {
-    const value = stored("candle.remindersOn");
-    return ["true", '"true"', "1", "on"].includes(value);
+  function calendarReminderOn() {
+    const value = String(
+      stored("candle.remindersOn") || ""
+    ).replace(/"/g, "").toLowerCase();
+
+    return ["true", "1", "on"].includes(value);
   }
 
   function processAlerts(bundle, allowAlerts) {
@@ -372,26 +402,26 @@
       memory.enabled &&
       document.visibilityState === "visible";
 
-    const market = bundle.market;
+    if (bundle.market?.ok) {
+      const quotes = extractQuotes(bundle.market.value);
 
-    if (market?.ok) {
-      const quotes = extractQuotes(market.value);
-
-      for (const [symbol, quote] of Object.entries(quotes)) {
+      Object.entries(quotes).forEach(([symbol, quote]) => {
         const previous = memory.quotes[symbol];
 
-        if (active && previous?.price > 0) {
+        if (active && number(previous?.price) > 0) {
           const change =
             ((quote.price - previous.price) / previous.price) * 100;
 
-          const threshold =
+          const threshold = Number(
             symbol === "XAUUSD"
-              ? Number(memory.goldThreshold)
-              : Number(memory.btcThreshold);
+              ? memory.goldThreshold
+              : memory.btcThreshold
+          );
 
-          const sentKey = "price:" + symbol;
+          const key = "price:" + symbol;
+
           const cooledDown =
-            now - Number(memory.sent[sentKey] || 0) > 7200000;
+            now - Number(memory.sent[key] || 0) > 7200000;
 
           if (
             Number.isFinite(change) &&
@@ -406,7 +436,7 @@
             messages.push(
               "Boss, " +
                 name +
-                " pichhli check se " +
+                " pichhli saved check se " +
                 Math.abs(change).toFixed(2) +
                 " percent " +
                 (change >= 0 ? "upar" : "neeche") +
@@ -415,7 +445,7 @@
                 " USD hai."
             );
 
-            memory.sent[sentKey] = now;
+            memory.sent[key] = now;
           }
         }
 
@@ -424,36 +454,40 @@
           observedAt: quote.observedAt,
           checkedAt: now
         };
-      }
+      });
     }
 
     const bitcoin = bundle.bigplayers?.ok
       ? bundle.bigplayers.value?.bitcoin
       : null;
 
-    const funding = Number(bitcoin?.fundingRatePercent);
+    const funding = number(bitcoin?.fundingRatePercent);
 
-    if (active && Number.isFinite(funding)) {
+    if (active && bitcoin && funding !== null) {
       const threshold = Number(memory.fundingThreshold);
 
-      const fundingKey =
+      const key =
         "funding:" +
-        (bitcoin.nextFundingTime ||
-          new Date().toISOString().slice(0, 10));
+        (
+          bitcoin.nextFundingTime ||
+          new Date().toISOString().slice(0, 10)
+        );
 
       if (
         Math.abs(funding) >= threshold &&
-        !memory.sent[fundingKey]
+        !memory.sent[key]
       ) {
         messages.push(
-          "Boss, OKX Bitcoin funding rate " +
+          "Boss, " +
+            (bitcoin.source || "Bitcoin futures") +
+            " funding rate " +
             funding +
-            " percent hai. Ye aapke alert level " +
+            " percent hai. Ye alert level " +
             threshold +
-            " percent ko cross kar raha hai. Ye positioning indicator hai, trade signal nahi."
+            " percent cross kar raha hai. Ye trade signal nahi hai."
         );
 
-        memory.sent[fundingKey] = now;
+        memory.sent[key] = now;
       }
     }
 
@@ -461,7 +495,9 @@
       const items = extractNews(bundle.news.value);
       const seen = new Set(memory.seenNews);
 
-      const fresh = items.filter((item) => !seen.has(item.id));
+      const fresh = items.filter(
+        (item) => !seen.has(item.id)
+      );
 
       if (active && memory.newsReady) {
         const important = fresh.find((item) =>
@@ -490,7 +526,7 @@
     if (
       active &&
       bundle.calendar?.ok &&
-      !oldCalendarReminderOn()
+      !calendarReminderOn()
     ) {
       const events = extractEvents(bundle.calendar.value);
 
@@ -516,8 +552,8 @@
 
     saveMemory();
 
-    if (messages.length) {
-      byId("caOutput").textContent = messages
+    if (messages.length && $("caOutput")) {
+      $("caOutput").textContent = messages
         .slice(0, 3)
         .join("\n\n");
 
@@ -526,62 +562,79 @@
   }
 
   async function poll(allowAlerts = true) {
-    if (state.loading) return state.data;
+    if (state.pollPromise) return state.pollPromise;
 
-    state.loading = true;
-    byId("caStatus").textContent = "Market sources check ho rahe hain…";
+    state.pollPromise = (async () => {
+      if ($("caStatus")) {
+        $("caStatus").textContent =
+          "Market sources check ho rahe hain…";
+      }
 
-    const endpoints = {
-      market: "/api/market",
-      news: "/api/news",
-      calendar: "/api/calendar",
-      bigplayers: "/api/bigplayers"
-    };
+      const endpoints = {
+        market: "/api/market",
+        news: "/api/news",
+        calendar: "/api/calendar",
+        bigplayers: "/api/bigplayers"
+      };
 
-    const entries = await Promise.all(
-      Object.entries(endpoints).map(async ([name, url]) => {
-        try {
-          return [name, { ok: true, value: await getJSON(url) }];
-        } catch (error) {
-          return [
-            name,
-            {
-              ok: false,
-              error:
-                error instanceof Error
-                  ? error.message
-                  : String(error)
-            }
-          ];
-        }
-      })
-    );
+      const entries = await Promise.all(
+        Object.entries(endpoints).map(async ([name, url]) => {
+          try {
+            const value = await getJSON(url);
+            return [name, { ok: true, value }];
+          } catch (error) {
+            return [
+              name,
+              {
+                ok: false,
+                error:
+                  error instanceof Error
+                    ? error.message
+                    : String(error)
+              }
+            ];
+          }
+        })
+      );
 
-    const bundle = Object.fromEntries(entries);
-    state.data = bundle;
-    state.lastPoll = Date.now();
+      const bundle = Object.fromEntries(entries);
 
-    processAlerts(bundle, allowAlerts);
+      state.data = bundle;
+      state.lastPoll = Date.now();
 
-    const connected = entries.filter(([, item]) => item.ok).length;
+      processAlerts(bundle, allowAlerts);
 
-    byId("caStatus").textContent =
-      "Checked " +
-      new Date().toLocaleTimeString("hi-IN", {
-        hour: "numeric",
-        minute: "2-digit"
-      }) +
-      " • " +
-      connected +
-      "/4 sources • Alerts " +
-      (memory.enabled ? "ON" : "OFF");
+      const connected = entries.filter(
+        ([, item]) => item.ok
+      ).length;
 
-    state.loading = false;
-    return bundle;
+      if ($("caStatus")) {
+        $("caStatus").textContent =
+          "Checked " +
+          new Date().toLocaleTimeString("hi-IN", {
+            hour: "numeric",
+            minute: "2-digit"
+          }) +
+          " • " +
+          connected +
+          "/4 sources • Alerts " +
+          (memory.enabled ? "ON" : "OFF");
+      }
+
+      return bundle;
+    })();
+
+    try {
+      return await state.pollPromise;
+    } finally {
+      state.pollPromise = null;
+    }
   }
 
   function sourceValue(bundle, name) {
-    return bundle[name]?.ok ? bundle[name].value : null;
+    return bundle?.[name]?.ok
+      ? bundle[name].value
+      : null;
   }
 
   async function dailyBrief() {
@@ -589,8 +642,8 @@
 
     state.briefLoading = true;
 
-    const button = byId("caBrief");
-    const output = byId("caOutput");
+    const button = $("caBrief");
+    const output = $("caOutput");
 
     button.disabled = true;
     button.textContent = "Brief ban raha hai…";
@@ -601,7 +654,9 @@
       const bigplayers = sourceValue(bundle, "bigplayers");
 
       const headlines = bundle.news?.ok
-        ? extractNews(bundle.news.value).slice(0, 10)
+        ? extractNews(bundle.news.value)
+            .filter((item) => relevantHeadline(item.title))
+            .slice(0, 10)
         : [];
 
       const now = Date.now();
@@ -615,8 +670,14 @@
             )
             .slice(0, 6)
             .map((event) => ({
-              ...event,
-              timestamp: new Date(event.timestamp).toISOString(),
+              title: event.title,
+              currency: event.currency || null,
+              country: event.country || null,
+              forecast: event.forecast || null,
+              previous: event.previous || null,
+              timestamp: new Date(
+                event.timestamp
+              ).toISOString(),
               deviceLocalTime: new Date(
                 event.timestamp
               ).toLocaleString("hi-IN", {
@@ -644,13 +705,13 @@
 
       const instruction = [
         "Tum CANDLE ho. Boss ke liye natural, simple Hindi/Hinglish mein 30–45 second ka spoken daily market brief likho.",
-        "Length 90–115 words. Do chhote paragraphs, bullets/markdown/URLs nahi.",
+        "Length 90–115 words. Do chhote paragraphs, bullets, markdown aur URLs nahi.",
         "Sirf DATA ka use karo. Koi price, news, event, time ya value invent mat karo.",
-        "Gold available ho to use Yahoo Gold futures proxy/reference kaho, guaranteed live spot XAUUSD nahi.",
-        "Bitcoin futures data ka provider source field se batao. Funding percentage ko as-is use karo.",
+        "Gold ko Yahoo Gold futures proxy/reference kaho, guaranteed live spot XAUUSD nahi.",
+        "Bitcoin futures provider source field se batao. Funding percentage as-is use karo.",
         "Sabse relevant ek headline do. Aggregated headline ko verified full article mat kaho.",
-        "Agla high-impact event available ho to title aur provided time batao; warna event skip karo.",
-        "Unavailable data ko estimate mat karo. Big players ki intention ya profit guarantee mat do.",
+        "Agla event available ho to title aur provided time batao; warna event skip karo.",
+        "Unavailable data estimate mat karo. Institutional intention ya profit guarantee mat do.",
         "Ant mein kaho: Ye information hai, buy/sell signal nahi.",
         "",
         "DATA:",
@@ -659,7 +720,9 @@
 
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify({
           message: instruction,
           history: []
@@ -669,15 +732,19 @@
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || !data.reply) {
-        throw new Error(data.error || "AI brief unavailable");
+        throw new Error(
+          data.error || "AI brief unavailable"
+        );
       }
 
       const reply = cleanText(data.reply);
+
       output.textContent = reply;
       speak(reply, true);
     } catch (error) {
       output.textContent =
-        "Boss, Daily Brief nahi ban saka: " + error.message;
+        "Boss, Daily Brief nahi ban saka: " +
+        error.message;
     } finally {
       state.briefLoading = false;
       button.disabled = false;
@@ -686,7 +753,8 @@
   }
 
   function updateToggle() {
-    const button = byId("caToggle");
+    const button = $("caToggle");
+
     button.textContent = memory.enabled
       ? "🔔 Alerts ON"
       : "🔕 Alerts OFF";
@@ -698,7 +766,7 @@
   }
 
   function init() {
-    if (byId("candleSmartAlerts")) return;
+    if ($("candleSmartAlerts")) return;
 
     const style = document.createElement("style");
 
@@ -720,7 +788,7 @@
       #candleSmartAlerts details{margin:10px 0;color:#d9dee6}
       #candleSmartAlerts label{display:flex;justify-content:space-between;
         align-items:center;gap:12px;margin:10px 0;font-size:13px}
-      #candleSmartAlerts input{width:90px;padding:7px;border-radius:8px;
+            #candleSmartAlerts input{width:90px;padding:7px;border-radius:8px;
         border:1px solid #59616d;background:#191f26;color:#fff}
       #candleSmartAlerts a{color:#ffe09a;text-decoration:none}
     `;
@@ -752,16 +820,18 @@
 
         <label>
           BTC move since previous check (%)
-          <input id="caBTC" type="number" min="0.1" max="50" step="0.1">
+          <input id="caBTC" type="number"
+            min="0.1" max="50" step="0.1">
         </label>
 
         <label>
           Gold move since previous check (%)
-          <input id="caGold" type="number" min="0.1" max="50" step="0.1">
+          <input id="caGold" type="number"
+            min="0.1" max="50" step="0.1">
         </label>
 
         <label>
-          OKX funding alert (% absolute)
+          Funding alert (% absolute)
           <input id="caFunding" type="number"
             min="0.001" max="5" step="0.001">
         </label>
@@ -769,3 +839,123 @@
         <button id="caSave" class="ca-secondary" type="button">
           Save settings
         </button>
+      </details>
+
+      <div id="caOutput" class="ca-output">
+        Daily Brief dabaiye ya spoken alerts ON kijiye.
+      </div>
+
+      <small class="ca-muted">
+        Alerts sirf app khuli aur visible hone par milenge.
+        App band ya screen-off mein notification guarantee nahi.
+        Pehli load par purani headlines nahi bolenge.
+      </small>
+
+      <small class="ca-muted">
+        Sources:
+        <a href="https://finance.yahoo.com/" target="_blank"
+          rel="noopener noreferrer">Yahoo reference</a> •
+        <a href="https://www.okx.com/trade-swap/btc-usdt-swap"
+          target="_blank" rel="noopener noreferrer">OKX</a> •
+        <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
+          target="_blank" rel="noopener noreferrer">CFTC</a> •
+        Official/aggregated news • Calendar helper.
+      </small>
+    `;
+
+    if ($("bigPlayers")) {
+      $("bigPlayers").insertAdjacentElement("beforebegin", panel);
+    } else if ($("candleCalendar")) {
+      $("candleCalendar").insertAdjacentElement("afterend", panel);
+    } else {
+      document.body.prepend(panel);
+    }
+
+    $("caBTC").value = memory.btcThreshold;
+    $("caGold").value = memory.goldThreshold;
+    $("caFunding").value = memory.fundingThreshold;
+
+    updateToggle();
+
+    function showError(error) {
+      $("caStatus").textContent =
+        "Source check error: " +
+        (error?.message || String(error));
+    }
+
+    $("caToggle").addEventListener("click", () => {
+      memory.enabled = !memory.enabled;
+      saveMemory();
+      updateToggle();
+
+      if (memory.enabled) {
+        $("caOutput").textContent =
+          "Smart alerts ON hain. App visible rakhein; price pichhli saved check se compare hoga.";
+
+        speak(
+          "Boss, CANDLE smart alerts on hain. Alerts app khuli aur visible hone par milenge.",
+          true
+        );
+
+        poll(true).catch(showError);
+      } else {
+        window.speechSynthesis?.cancel();
+        $("caStatus").textContent = "Spoken alerts OFF hain.";
+      }
+    });
+
+    $("caBrief").addEventListener("click", dailyBrief);
+
+    $("caTest").addEventListener("click", () => {
+      speak(
+        "Boss, CANDLE smart alerts ki voice test successful hai.",
+        true
+      );
+    });
+
+    $("caSave").addEventListener("click", () => {
+      function setting(id, fallback, min, max) {
+        const value = Number($(id).value);
+
+        return Number.isFinite(value)
+          ? Math.min(max, Math.max(min, value))
+          : fallback;
+      }
+
+      memory.btcThreshold = setting("caBTC", 2, 0.1, 50);
+      memory.goldThreshold = setting("caGold", 1, 0.1, 50);
+      memory.fundingThreshold = setting(
+        "caFunding",
+        0.03,
+        0.001,
+        5
+      );
+
+      saveMemory();
+      $("caStatus").textContent = "Alert settings save ho gayi.";
+    });
+
+    poll(false).catch(showError);
+
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        poll(true).catch(showError);
+      }
+    }, REFRESH_MS);
+
+    document.addEventListener("visibilitychange", () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - state.lastPoll > REFRESH_MS
+      ) {
+        poll(true).catch(showError);
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
