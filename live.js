@@ -39,6 +39,20 @@
     }).format(price);
   }
 
+  function cleanBriefText(value) {
+    return String(value || "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+      .replace(/^\s*[-*+]\s+/gm, "• ")
+      .replace(/\*\*/g, "")
+      .replace(/\*/g, "")
+      .replace(/__/g, "")
+      .replace(/`/g, "")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
   function watchlist() {
     try {
       const saved = JSON.parse(
@@ -51,6 +65,7 @@
         .map(item => String(item).toUpperCase().trim())
         .filter(item => supported.has(item))
         .slice(0, 6);
+
       return valid.length
         ? [...new Set(valid)]
         : ["XAUUSD", "SILVER", "BTCUSD"];
@@ -138,8 +153,11 @@
       }
 
       card.append(
-        el("small", "cl-muted",
-          "Source time: " + formatTime(market.marketTime)),
+        el(
+          "small",
+          "cl-muted",
+          "Source time: " + formatTime(market.marketTime)
+        ),
         sourceLink(market.sourceUrl, "Yahoo Finance source ↗")
       );
 
@@ -151,7 +169,11 @@
 
     if (!state.news.length) {
       newsRoot.append(
-        el("div", "cl-muted", "Relevant headlines abhi uplabdh nahi hain.")
+        el(
+          "div",
+          "cl-muted",
+          "Relevant headlines abhi uplabdh nahi hain."
+        )
       );
     }
 
@@ -278,7 +300,7 @@
         throw new Error(data.error || "AI brief unavailable");
       }
 
-      state.brief = data.reply.trim();
+      state.brief = cleanBriefText(data.reply);
       output.textContent = state.brief;
     } catch (error) {
       output.textContent =
@@ -380,7 +402,9 @@
       <div id="liveNews"></div>
       <small class="cl-muted">
         Reference/delayed data; broker price alag ho sakta hai.
-        Headlines source se verify karein. Automatic alerts abhi nahi hain.
+        Headlines source se verify karein.<br>
+        Smart Alerts sirf app khuli aur screen par hone par kaam karte hain;
+        app band/background mein alerts ki guarantee nahi.
       </small>
     `;
 
